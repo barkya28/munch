@@ -1,10 +1,48 @@
 # pylint: disable=unnecessary-lambda
+import copy
 import json
 import pickle
 from collections import namedtuple
 
 import pytest
+import munch
 from munch import DefaultFactoryMunch, AutoMunch, DefaultMunch, Munch, munchify, unmunchify
+
+
+@pytest.mark.parametrize('cls, default', [
+    (DefaultMunch, 9),
+    (DefaultMunch, lambda memo: 'oops'),
+    (DefaultFactoryMunch, list),
+    (munch.RecursiveMunch, None),
+])
+def test_deepcopy_defaults(cls, default):
+    source = cls() if default is None else cls(default)
+    source['items_list'] = [source]
+    result = copy.deepcopy(source)
+    assert type(result) is cls
+    assert list(source) == list(result) == ['items_list']
+    assert result.items_list[0] is result
+    if cls is DefaultMunch:
+        assert result.missing is default
+    else:
+        assert result.default_factory is source.default_factory
+        assert isinstance(result.missing, source.default_factory)
+
+
+def test_deepcopy_shared_default():
+    default = []
+    source = DefaultMunch(default, value=default)
+    result = copy.deepcopy(source)
+    assert result.missing is result.value
+    assert result.value is not default
+
+
+def test_factory_shallow_copy():
+    source = DefaultFactoryMunch(list, value=[])
+    result = copy.copy(source)
+    assert result.value is source.value
+    assert result.missing == []
+    assert list(source) == ['value']
 
 
 def test_base():

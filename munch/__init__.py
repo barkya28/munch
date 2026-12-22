@@ -22,6 +22,7 @@
 """
 
 from collections.abc import Mapping
+from copy import deepcopy
 
 try:
     # For python 3.8 and later
@@ -274,6 +275,16 @@ class AutoMunch(Munch):
         super().__setattr__(k, v)
 
 
+def _deepcopy_default(source, attribute, memo):
+    # Register the empty mapping before copying a potentially cyclic default or value.
+    result = dict.__new__(type(source))
+    memo[id(source)] = result
+    setattr(result, attribute, deepcopy(getattr(source, attribute), memo))
+    for key, value in source.items():
+        result[deepcopy(key, memo)] = deepcopy(value, memo)
+    return result
+
+
 class DefaultMunch(Munch):
     """
     A Munch that returns a user-specified value for missing keys.
@@ -335,6 +346,9 @@ class DefaultMunch(Munch):
         # pylint: disable=arguments-differ
         return munchify(d, factory=lambda d_: cls(default, d_))
 
+    def __deepcopy__(self, memo):
+        return _deepcopy_default(self, '__default__', memo)
+
     def copy(self):
         return type(self).fromDict(self, default=self.__default__)
 
@@ -364,6 +378,15 @@ class DefaultFactoryMunch(Munch):
     def fromDict(cls, d, default_factory):
         # pylint: disable=arguments-differ
         return munchify(d, factory=lambda d_: cls(default_factory, d_))
+
+    def __copy__(self):
+        result = dict.__new__(type(self))
+        result.default_factory = self.default_factory
+        dict.update(result, self)
+        return result
+
+    def __deepcopy__(self, memo):
+        return _deepcopy_default(self, 'default_factory', memo)
 
     def copy(self):
         return type(self).fromDict(self, default_factory=self.default_factory)
